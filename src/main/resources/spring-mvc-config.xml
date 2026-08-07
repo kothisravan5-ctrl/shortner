@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Spring MVC wiring, using plain bean declarations rather than either
+  at-EnableWebMvc or the mvc:annotation-driven XML shorthand.
+
+  Why: at-EnableWebMvc imports Spring's internal DelegatingWebMvcConfiguration,
+  which ConfigurationClassPostProcessor always CGLIB-enhances. Spring
+  4.3.30's bundled CGLIB/ASM does not generate valid proxies on JDK 21 in
+  this build environment: a real, reproduced incompatibility (see
+  docs/engineering_summary.md), not a style choice. It turns out
+  mvc:annotation-driven ALSO routes through that same internal
+  configuration class in this Spring version, so it hits the identical
+  failure. The fix that actually avoids CGLIB entirely: declare the
+  handler-mapping, handler-adapter, and exception-resolver beans
+  Spring would normally auto-register, as plain bean definitions here.
+  None of these are Configuration-annotated classes, so
+  ConfigurationClassPostProcessor never touches them, and no proxying is
+  ever attempted. This is more verbose than the shorthand tag, but it is
+  the same underlying machinery, wired by hand instead of auto-registered.
+-->
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns:context="http://www.springframework.org/schema/context"
+       xsi:schemaLocation="
+           http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd
+           http://www.springframework.org/schema/context http://www.springframework.org/schema/context/spring-context.xsd">
+
+    <context:component-scan base-package="com.assignment.shortener,com.assignment.orchestrator"/>
+
+    <bean id="jacksonConverter" class="org.springframework.http.converter.json.MappingJackson2HttpMessageConverter">
+        <constructor-arg ref="objectMapper"/>
+    </bean>
+
+    <bean class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping">
+        <property name="useSuffixPatternMatch" value="false"/>
+    </bean>
+
+    <bean class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter">
+        <property name="messageConverters">
+            <list>
+                <ref bean="jacksonConverter"/>
+            </list>
+        </property>
+    </bean>
+
+    <bean class="org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver">
+        <property name="messageConverters">
+            <list>
+                <ref bean="jacksonConverter"/>
+            </list>
+        </property>
+    </bean>
+
+    <bean class="org.springframework.web.servlet.mvc.annotation.ResponseStatusExceptionResolver"/>
+    <bean class="org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver"/>
+
+</beans>
